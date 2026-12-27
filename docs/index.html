@@ -52,10 +52,9 @@
       color: #81c784;
     }
     .actions {
-      display: flex;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
       gap: 10px;
-      justify-content: center;
-      flex-wrap: wrap;
     }
     button, a.btn {
       background: #2b579a;
@@ -93,11 +92,9 @@
 
     <div class="actions">
       <button id="reloadBtn" type="button">重新連線</button>
-      <button id="copyUrlBtn" class="btn-secondary" type="button">複製網址</button>
+      <button id="copyUrlBtn" class="btn-secondary" type="button">複製Wdav網址</button>
+      <a id="directHttpLink" class="btn" href="http://audio-mp3.ibiblio.org:8000/wdav-112k" target="_blank" rel="noopener">直接打開Wdav</a>
       <button id="downloadM3uBtn" class="btn-secondary" type="button">下載 .m3u 清單</button>
-      <a id="directHttpLink" class="btn btn-secondary" href="http://audio-mp3.ibiblio.org:8000/wdav-112k" target="_blank" rel="noopener">
-        直接打開WDAV
-      </a>
     </div>
   </div>
 
