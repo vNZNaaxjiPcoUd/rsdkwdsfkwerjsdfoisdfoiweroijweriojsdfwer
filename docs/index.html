@@ -12,6 +12,8 @@
       align-items: center;
       min-height: 100vh;
       margin: 0;
+      padding: 16px;
+      box-sizing: border-box;
       background: #121212;
       color: #f5f5f5;
     }
@@ -22,6 +24,7 @@
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
       width: 100%;
       max-width: 440px;
+      box-sizing: border-box;
       text-align: center;
     }
     h1 {
@@ -56,29 +59,79 @@
       grid-template-columns: repeat(2, 1fr);
       gap: 10px;
     }
-button, a.btn {
-  background: #2b579a;
-  color: #fff;
-  border: none;
-  padding: 8px 14px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.9rem;
-  font-family: inherit;
-  text-decoration: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-}
+    button, a.btn {
+      background: #2b579a;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-family: inherit;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+    }
     button:hover, a.btn:hover {
       background: #3a6fc0;
+    }
+    button:disabled {
+      background: #2a2f33;
+      color: #78909c;
+      cursor: not-allowed;
     }
     a.btn-secondary, button.btn-secondary {
       background: #37474f;
     }
-    a.btn-secondary:hover, button.btn-secondary:hover {
+    a.btn-secondary:hover:not(:disabled), button.btn-secondary:hover:not(:disabled) {
       background: #455a64;
+    }
+    .timer-panel {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid #2f2f2f;
+      text-align: left;
+    }
+    .timer-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .timer-label {
+      font-size: 0.9rem;
+      color: #ddd;
+      white-space: nowrap;
+    }
+    .timer-select {
+      flex: 1;
+      background: #2c2c2c;
+      color: #f5f5f5;
+      border: 1px solid #455a64;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      color-scheme: dark;
+      cursor: pointer;
+    }
+    .timer-select:focus {
+      outline: 2px solid #90caf9;
+      outline-offset: 1px;
+    }
+    .timer-status {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: #aaa;
+      min-height: 1.3em;
+      text-align: center;
+    }
+    .timer-status.active {
+      color: #90caf9;
+    }
+    .timer-status.done {
+      color: #81c784;
     }
   </style>
 </head>
@@ -101,6 +154,25 @@ button, a.btn {
       <a id="directHttpLink" class="btn" href="https://audio-mp3.ibiblio.org/wdav-112k" target="_blank" rel="noopener">直接打開Wdav</a>
       <button id="downloadM3uBtn" class="btn-secondary" type="button">下載 .m3u 清單</button>
     </div>
+
+    <div class="timer-panel">
+      <div class="timer-row">
+        <label class="timer-label" for="timerSelect">定時停止</label>
+        <select id="timerSelect" class="timer-select">
+          <option value="0">關閉</option>
+          <option value="15">15 分鐘</option>
+          <option value="30">30 分鐘</option>
+          <option value="45">45 分鐘</option>
+          <option value="60">60 分鐘（1 小時）</option>
+          <option value="75">75 分鐘（1 小時 15 分）</option>
+          <option value="90">90 分鐘（1 小時 30 分）</option>
+          <option value="105">105 分鐘（1 小時 45 分）</option>
+          <option value="120">120 分鐘（2 小時）</option>
+        </select>
+        <button id="cancelTimerBtn" class="btn-secondary" type="button" disabled>取消</button>
+      </div>
+      <div id="timerStatus" class="timer-status">尚未設定定時</div>
+    </div>
   </div>
 
   <script>
@@ -109,9 +181,17 @@ button, a.btn {
     const reloadBtn = document.getElementById('reloadBtn');
     const copyUrlBtn = document.getElementById('copyUrlBtn');
     const downloadM3uBtn = document.getElementById('downloadM3uBtn');
+    const timerSelect = document.getElementById('timerSelect');
+    const cancelTimerBtn = document.getElementById('cancelTimerBtn');
+    const timerStatusEl = document.getElementById('timerStatus');
+
     const streamUrl = 'https://audio-mp3.ibiblio.org/wdav-112k';
     const isHttpsPage = location.protocol === 'https:';
     let copyTimer = null;
+    let timerIntervalId = null;
+    let timerTimeoutId = null;
+    let timerEndTime = null;
+    let stoppedByTimer = false;
 
     /*setTimeout(function () { 
       if (isHttpsPage) {
@@ -130,25 +210,35 @@ button, a.btn {
     }
       */ 
     if (window.location.protocol === "http:") {
-            setTimeout(function () { window.location.replace("https://wdav2.jwint.net"); }, 5000);
+      setTimeout(function () { window.location.replace("https://wdav2.jwint.net"); }, 5000);
     }
 
     player.addEventListener('loadstart', () => {
+      if (stoppedByTimer) return;
       statusEl.className = 'status';
       statusEl.textContent = '按下播放開始串流...';
     });
 
+    player.addEventListener('play', () => {
+      stoppedByTimer = false;
+      statusEl.className = 'status';
+      statusEl.textContent = '正在連線串流...';
+    });
+
     player.addEventListener('playing', () => {
+      stoppedByTimer = false;
       statusEl.className = 'status';
       statusEl.textContent = '正在播放中';
     });
 
     player.addEventListener('pause', () => {
+      if (stoppedByTimer) return;
       statusEl.className = 'status';
       statusEl.textContent = '已暫停';
     });
 
     player.addEventListener('error', () => {
+      if (stoppedByTimer) return;
       statusEl.className = 'status warn';
       if (isHttpsPage) {
         statusEl.textContent = '遭 HTTPS 混合內容限制阻擋，無法在頁面內直接播放。請改用「複製網址」、「下載 .m3u 清單」或「以 HTTP 新視窗開啟」。';
@@ -158,6 +248,7 @@ button, a.btn {
     });
 
     reloadBtn.addEventListener('click', () => {
+      stoppedByTimer = false;
       statusEl.className = 'status';
       statusEl.textContent = '重新載入串流...';
       player.src = `${streamUrl}?t=${Date.now()}`;
@@ -213,6 +304,96 @@ button, a.btn {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
+    function clearSleepTimer() {
+      if (timerIntervalId) {
+        clearInterval(timerIntervalId);
+        timerIntervalId = null;
+      }
+      if (timerTimeoutId) {
+        clearTimeout(timerTimeoutId);
+        timerTimeoutId = null;
+      }
+      timerEndTime = null;
+      cancelTimerBtn.disabled = true;
+    }
+
+    function formatRemaining(ms) {
+      const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      const mm = String(minutes).padStart(2, '0');
+      const ss = String(seconds).padStart(2, '0');
+      return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+    }
+
+    function formatTargetTime(timestamp) {
+      return new Date(timestamp).toLocaleTimeString('zh-TW', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function stopPlaybackByTimer() {
+      if (!timerEndTime) return;
+      clearSleepTimer();
+      timerSelect.value = '0';
+
+      stoppedByTimer = true;
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+
+      timerStatusEl.className = 'timer-status done';
+      timerStatusEl.textContent = '時間已到，已停止播放';
+      statusEl.className = 'status warn';
+      statusEl.textContent = '睡眠定時時間到，已自動停止播放';
+    }
+
+    function updateTimerStatus() {
+      if (!timerEndTime) return;
+      const remainingMs = timerEndTime - Date.now();
+      if (remainingMs <= 0) {
+        stopPlaybackByTimer();
+        return;
+      }
+      timerStatusEl.className = 'timer-status active';
+      timerStatusEl.textContent = `倒數剩餘 ${formatRemaining(remainingMs)}（預計 ${formatTargetTime(timerEndTime)} 停止）`;
+    }
+
+    function startSleepTimer(minutes) {
+      clearSleepTimer();
+      if (!minutes || minutes <= 0) {
+        timerStatusEl.className = 'timer-status';
+        timerStatusEl.textContent = '尚未設定定時';
+        return;
+      }
+      const durationMs = minutes * 60 * 1000;
+      timerEndTime = Date.now() + durationMs;
+      cancelTimerBtn.disabled = false;
+      updateTimerStatus();
+      timerIntervalId = setInterval(updateTimerStatus, 1000);
+      timerTimeoutId = setTimeout(stopPlaybackByTimer, durationMs);
+    }
+
+    timerSelect.addEventListener('change', () => {
+      const minutes = parseInt(timerSelect.value, 10);
+      startSleepTimer(minutes);
+    });
+
+    cancelTimerBtn.addEventListener('click', () => {
+      clearSleepTimer();
+      timerSelect.value = '0';
+      timerStatusEl.className = 'timer-status';
+      timerStatusEl.textContent = '已取消定時';
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && timerEndTime) {
+        updateTimerStatus();
+      }
+    });
   </script>
 </body>
 </html>
